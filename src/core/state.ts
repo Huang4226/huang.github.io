@@ -1,5 +1,5 @@
 import { positionKey } from './hash';
-import type { GameMode, GameState, Move, Piece, Team } from './types';
+import type { GameMode, GameState, Move, Piece, StateSnapshot, Team } from './types';
 import type { Topology } from '../topology/types';
 
 export function teamsForMode(mode: GameMode): Team[] {
@@ -86,10 +86,48 @@ export function applyMove(s: GameState, from: number, to: number): GameState {
   return next;
 }
 
+/** 把当前局面压成一份可 JSON 化的快照（不含 history 自身） */
+export function snapshotState(s: GameState): StateSnapshot {
+  return {
+    cells: s.cells.slice(),
+    turn: s.turn,
+    order: s.order.slice(),
+    ply: s.ply,
+    quiet: s.quiet,
+    status: s.status,
+    winner: s.winner,
+    endReason: s.endReason,
+    positions: s.positions.slice(),
+    captured: s.captured.slice(),
+    eliminations: s.eliminations.slice(),
+  };
+}
+
 /** 回退一手，并让 quiet 计数回到该手之前的状态 */
 export function undoMove(s: GameState): GameState {
   const last = s.history[s.history.length - 1];
   if (!last) return s;
+
+  // 触发过淘汰的一手：直接用落子前快照整体回退（收编/清子/轮转都还原）
+  if (last.snapshot) {
+    const snap = last.snapshot;
+    return {
+      ...s,
+      cells: snap.cells.slice(),
+      turn: snap.turn,
+      order: snap.order.slice(),
+      ply: snap.ply,
+      quiet: snap.quiet,
+      status: snap.status,
+      winner: snap.winner,
+      endReason: snap.endReason,
+      positions: snap.positions.slice(),
+      captured: snap.captured.slice(),
+      eliminations: snap.eliminations.slice(),
+      history: s.history.slice(0, -1),
+    };
+  }
+
   const prev = cloneState(s);
   prev.cells[last.from] = last.piece;
   prev.cells[last.to] = last.captured ? last.captured : null;

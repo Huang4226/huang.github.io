@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { positionKey } from '../../src/core/hash';
 import { settleThree, THREE_TURN_CAP } from '../../src/core/result';
-import { createInitialState } from '../../src/core/state';
+import { createInitialState, undoMove } from '../../src/core/state';
 import type { GameState, Piece, PieceKind, Team } from '../../src/core/types';
 import { allLegalMoves } from '../../src/rules/check';
 import { eliminatePlayer, scoreOf } from '../../src/rules/convert';
-import { resolveEliminations } from '../../src/rules/session';
+import { playMove, resign, resolveEliminations } from '../../src/rules/session';
+import { classicTopology } from '../../src/topology/classic';
 import { threeTopology, threeWingAt } from '../../src/topology/three';
 
 const topo = threeTopology;
@@ -219,5 +220,99 @@ describe('M5 淘汰 · 轮转与终局（S-01 / S-05 / S-06 / S-07）', () => {
     expect(settled.endReason).toBe('score');
     expect(settled.winner).toBe('red');
     expect(scoreOf(settled, 'red')).toBeGreaterThan(scoreOf(settled, 'white'));
+  });
+});
+
+describe('S-12 三人局认输', () => {
+  const board = (): GameState =>
+    makeBoard(
+      [
+        [threeWingAt(0, 4, 0), 'red', 'general'],
+        [threeWingAt(1, 4, 0), 'black', 'general'],
+        [threeWingAt(1, 0, 0), 'black', 'chariot'],
+        [threeWingAt(1, 4, 3), 'black', 'pawn'],
+        [threeWingAt(2, 4, 0), 'white', 'general'],
+      ],
+      'black',
+    );
+
+  it('认输方出局、残子原地清除，其余两家继续', () => {
+    const next = resign(board(), topo, 'black');
+    expect(next.status).toBe('playing');
+    expect(next.order).toEqual(['red', 'white']);
+    expect(count(next, 'black')).toBe(0);
+    expect(next.turn).toBe('white');
+    expect(next.eliminations).toHaveLength(1);
+    expect(next.eliminations[0]!.victim).toBe('black');
+    expect(next.eliminations[0]!.killer).toBeNull();
+  });
+
+  it('只剩两家时认输直接终局', () => {
+    const before = { ...board(), order: ['red', 'black'] as Team[] };
+    const next = resign(before, topo, 'black');
+    expect(next.status).toBe('over');
+    expect(next.winner).toBe('red');
+    expect(next.endReason).toBe('resign');
+    expect(count(next, 'black')).toBe(0);
+  });
+
+  it('经典局认输仍判对方胜', () => {
+    const classic = createInitialState('classic', classicTopology);
+    const next = resign(classic, classicTopology, 'red');
+    expect(next.status).toBe('over');
+    expect(next.winner).toBe('black');
+    expect(next.endReason).toBe('resign');
+  });
+});
+
+describe('S-13 悔棋跨收编回退', () => {
+  const g0 = threeWingAt(0, 4, 0);
+  const g1 = threeWingAt(1, 4, 0);
+  // 白帅放在九宫偏侧，避开与红帅的隔河照面（否则红方开局即被将军）
+  const g2 = threeWingAt(2, 3, 0);
+  const redChariot = threeWingAt(1, 4, 1);
+
+  const before = (): GameState =>
+    makeBoard(
+      [
+        [g0, 'red', 'general'],
+        [redChariot, 'red', 'chariot'],
+        [g1, 'black', 'general'],
+        [g2, 'white', 'general'],
+      ],
+      'red',
+    );
+
+  it('撤销吃将一手：棋盘、轮转、收编事件全部还原', () => {
+    const start = before();
+    const after = playMove(start, topo, redChariot, g1);
+    expect(after.order).toEqual(['red', 'white']);
+    expect(after.eliminations).toHaveLength(1);
+
+    const undone = undoMove(after);
+    expect(undone.cells).toEqual(start.cells);
+    expect(undone.order).toEqual(start.order);
+    expect(undone.turn).toBe(start.turn);
+    expect(undone.ply).toBe(start.ply);
+    expect(undone.quiet).toBe(start.quiet);
+    expect(undone.positions).toEqual(start.positions);
+    expect(undone.captured).toEqual(start.captured);
+    expect(undone.eliminations).toEqual([]);
+    expect(undone.status).toBe('playing');
+  });
+
+  it('淘汰后再走一手，连续悔棋仍能回到收编前', () => {
+    const start = before();
+    let s = playMove(start, topo, redChariot, g1);
+    s = playMove(s, topo, g2, threeWingAt(2, 3, 1));
+    expect(s.history).toHaveLength(2);
+
+    s = undoMove(s); // 先退白方那一手
+    expect(s.history).toHaveLength(1);
+    s = undoMove(s); // 再退吃将一手（走快照）
+    expect(s.history).toHaveLength(0);
+    expect(s.cells).toEqual(start.cells);
+    expect(s.order).toEqual(['red', 'black', 'white']);
+    expect(s.turn).toBe('red');
   });
 });

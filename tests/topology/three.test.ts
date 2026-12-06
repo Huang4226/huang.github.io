@@ -83,6 +83,51 @@ describe('三人拓扑（三人地图）', () => {
     }
   });
 
+  it('T-03 三翼 120° 旋转同构：平均残差 < 1.5 px', () => {
+    const cx = 511;
+    const cy = 511;
+    const rotate = (x: number, y: number): [number, number] => {
+      const t = (-120 * Math.PI) / 180;
+      const dx = x - cx;
+      const dy = y - cy;
+      return [cx + dx * Math.cos(t) - dy * Math.sin(t), cy + dx * Math.sin(t) + dy * Math.cos(t)];
+    };
+    let total = 0;
+    let count = 0;
+    let max = 0;
+    for (let s = 0; s < 3; s++) {
+      const target = topo.nodes.filter((n) => n.wing === (s + 1) % 3);
+      for (let f = 0; f < 9; f++) {
+        for (let r = 0; r < 5; r++) {
+          const n = topo.nodes[threeWingAt(s, f, r)]!;
+          const [x, y] = rotate(n.x, n.y);
+          let best = Infinity;
+          for (const t of target) {
+            const d = Math.hypot(t.x - x, t.y - y);
+            if (d < best) best = d;
+          }
+          total += best;
+          count++;
+          if (best > max) max = best;
+        }
+      }
+    }
+    // 平均残差（手绘底图逐点标定，个别离群点放宽到 8 px）
+    expect(total / count).toBeLessThan(1.5);
+    expect(max).toBeLessThan(8);
+  });
+
+  it('T-07 三翼九宫中心到盘心的距离相等（差 < 1 px）', () => {
+    const dists = (['red', 'black', 'white'] as const).map((team) => {
+      const nodes = [...topo.palace(team)].map((id) => topo.nodes[id]!);
+      const x = nodes.reduce((a, n) => a + n.x, 0) / nodes.length;
+      const y = nodes.reduce((a, n) => a + n.y, 0) / nodes.length;
+      return Math.hypot(x - 511, y - 511);
+    });
+    const spread = Math.max(...dists) - Math.min(...dists);
+    expect(spread).toBeLessThan(1);
+  });
+
   it('马的跳法必须对称：能跳过去就能跳回来', () => {
     const set = (id: number): Set<number> =>
       new Set((topo.jumps.get(id) ?? []).filter((j) => j.kind === 'horse').map((j) => j.target));

@@ -1,4 +1,4 @@
-import { searchBestMove, type SearchResult } from './search';
+import { searchBestMove, searchBestMoveParanoid, type SearchResult } from './search';
 import { legalMovesFrom } from '../rules/check';
 import type { GameState } from '../core/types';
 import type { Topology } from '../topology/types';
@@ -34,11 +34,18 @@ export function randomMove(state: GameState, topo: Topology): SearchResult {
   return { move: pick, score: 0, depth: 0, nodes: 0, elapsedMs: 0 };
 }
 
+/** 三人局分支更多，同样的时间预算下深度降一档 */
+export const THREE_LEVELS: Record<AiLevel, LevelConfig> = {
+  easy: { label: '电脑 · 易', maxDepth: 1, timeMs: 400 },
+  normal: { label: '电脑 · 中', maxDepth: 2, timeMs: 1200 },
+  hard: { label: '电脑 · 难', maxDepth: 3, timeMs: 3000 },
+};
+
 export function chooseMove(state: GameState, topo: Topology, level: AiLevel): SearchResult {
-  // negamax 是两人零和的；三人局（order.length === 3）暂不启用搜索，先随机兜底
-  if (state.order.length !== 2) return randomMove(state, topo);
+  // 经典局是两人零和，用 negamax；三人局（即使已淘汰到只剩两家）用 paranoid
+  if (state.mode === 'three') return searchBestMoveParanoid(state, topo, THREE_LEVELS[level]);
   return searchBestMove(state, topo, AI_LEVELS[level]);
 }
 
-export { searchBestMove };
+export { searchBestMove, searchBestMoveParanoid };
 export type { SearchResult };

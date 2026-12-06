@@ -30,6 +30,8 @@ export interface Move {
   gaveCheck?: boolean;
   /** 中文记谱（落子时按落子前局面计算，含 前/中/后 消歧） */
   text?: string;
+  /** 这一手触发淘汰时，记录落子前的局面快照（悔棋跨收编用） */
+  snapshot?: StateSnapshot;
 }
 
 export type GameMode = 'classic' | 'three';
@@ -48,6 +50,21 @@ export interface EliminationDetail {
   killer: Team | null;
   converted: Piece[];
   removed: Piece[];
+}
+
+/** 悔棋快照：记录触发淘汰的那一手落子前的完整局面，供"悔棋跨收编"回退 */
+export interface StateSnapshot {
+  cells: (Piece | null)[];
+  turn: Team;
+  order: Team[];
+  ply: number;
+  quiet: number;
+  status: GameStatus;
+  winner: Team | null;
+  endReason: string | null;
+  positions: string[];
+  captured: Piece[];
+  eliminations: EliminationDetail[];
 }
 
 export interface GameState {

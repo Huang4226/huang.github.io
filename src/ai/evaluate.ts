@@ -18,10 +18,10 @@ function centerBonus(file: number): number {
 
 /**
  * 位置分：rank 先换算成"朝自己推进方向"的坐标，红黑共用一个函数。
- * 只做粗粒度的形状分（兵过河、马炮中路），不追求棋力，追求"不送子、会吃白子"。
+ * 三人局不做 rank 位置分（三翼方向不同），只保留列上的中心分。
  */
-export function positionalScore(piece: Piece, file: number, rank: number): number {
-  const r = piece.team === 'red' ? rank : 9 - rank;
+export function positionalScore(piece: Piece, file: number, rank: number, three = false): number {
+  const r = three ? 0 : piece.team === 'red' ? rank : 9 - rank;
   switch (piece.kind) {
     case 'pawn':
       return (r >= 5 ? (r - 4) * 16 : 0) + (Math.abs(file - 4) <= 1 ? 8 : 0);
@@ -36,12 +36,16 @@ export function positionalScore(piece: Piece, file: number, rank: number): numbe
   }
 }
 
-/** 以 turn 为视角的静态评估（正数表示 turn 占优） */
-export function evaluate(
+/**
+ * 以 root 为视角的静态评估（正数表示 root 占优）。
+ * 三人局按"我 vs 另外两家联盟"计分，供 paranoid 搜索使用。
+ */
+export function evaluateFor(
   cells: ReadonlyArray<Piece | null>,
   topo: Topology,
-  turn: Team,
+  root: Team,
 ): number {
+  const three = topo.name === 'three';
   let score = 0;
   for (let i = 0; i < cells.length; i++) {
     const p = cells[i];
@@ -49,8 +53,17 @@ export function evaluate(
     const node = topo.nodes[i]!;
     const file = node.file ?? 4;
     const rank = node.rank ?? 0;
-    const v = PIECE_VALUE[p.kind] + positionalScore(p, file, rank);
-    score += p.team === turn ? v : -v;
+    const v = PIECE_VALUE[p.kind] + positionalScore(p, file, rank, three);
+    score += p.team === root ? v : -v;
   }
   return score;
+}
+
+/** 以 turn 为视角的静态评估（正数表示 turn 占优） */
+export function evaluate(
+  cells: ReadonlyArray<Piece | null>,
+  topo: Topology,
+  turn: Team,
+): number {
+  return evaluateFor(cells, topo, turn);
 }

@@ -49,7 +49,7 @@ function renderRoute(route: AppRoute): void {
   void mountGame(root, navigateTo, {
     mode: isThree ? 'three' : 'classic',
     background: isThree ? BOARD_THREE_URL : BOARD_CLASSIC_URL,
-    aiAvailable: !isThree,
+    aiAvailable: true,
   }).then((handle) => {
     if (myToken !== token) {
       handle.destroy();

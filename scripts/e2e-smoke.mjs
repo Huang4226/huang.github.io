@@ -284,6 +284,14 @@ try {
   check('电脑自动应招（手数 2）', !!aiReplied, await plyText());
   const turnAfterAi = await turnText();
   check('电脑走完后轮到玩家', turnAfterAi.includes('红方'), turnAfterAi);
+
+  // 7b) 刷新恢复对局（M2-06）
+  const reloaded = cdp.once('Page.loadEventFired');
+  await cdp.send('Page.reload');
+  await reloaded;
+  await sleep(900);
+  const plyReload = await plyText();
+  check('刷新后恢复对局（M2-06）', plyReload.trim() === '2', plyReload);
   await cdp.screenshot('e2e-ai.png');
 
   // 8) 三人逐鹿：真实点击走一步兵
@@ -324,6 +332,33 @@ try {
   await cdp.screenshot('e2e-three-moved.png');
   check('三人局红兵过河一步', ply3.trim() === '1', ply3);
   check('三人局轮到黑方', turn3.includes('黑方'), turn3);
+
+  // 9) 三人局人机：红方走一步，黑/白电脑轮流应招
+  await cdp.eval(`(() => {
+    const s = document.querySelector('[data-role="opponent"]');
+    if (!s) return false;
+    s.value = 'easy';
+    s.dispatchEvent(new Event('change'));
+    return true;
+  })()`);
+  await sleep(400);
+  await click3(node3(0, 4, 3));
+  await click3(node3(0, 4, 4));
+  const aiThree = await waitFor(
+    async () =>
+      (await cdp.eval(`document.querySelector('[data-role="ply"]').textContent`)).trim() === '3',
+    { timeout: 20000, interval: 250, label: '三人电脑应招' },
+  );
+  const plyThreeAi = await cdp.eval(`document.querySelector('[data-role="ply"]').textContent`);
+  check('三人局黑/白电脑连续应招（手数 3）', !!aiThree, plyThreeAi);
+  const turnThreeAi = await cdp.eval(`document.querySelector('[data-role="turn"]').textContent`);
+  check('三人电脑走完轮到红方', turnThreeAi.includes('红方'), turnThreeAi);
+
+  // 10) 棋谱导出提示
+  await cdp.eval(`document.querySelector('[data-act="export"]').click()`);
+  await sleep(250);
+  const exportToast = await cdp.eval(`document.querySelector('.toast')?.textContent ?? ''`);
+  check('导出棋谱有提示', exportToast.includes('已导出'), exportToast);
 
   // 8) 首页可达
   await cdp.eval(`location.hash = '#/home'`);

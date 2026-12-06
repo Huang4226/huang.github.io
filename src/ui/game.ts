@@ -4,6 +4,8 @@ import { BoardView } from './board';
 import { Toast } from './toast';
 import { Sound } from './sound';
 import { historyTexts } from '../core/notation';
+import { loadSavedGame, writeSavedGame } from '../core/persist';
+import { buildRecord, recordToJson } from '../core/record';
 import { REASON_LABEL, type EndReason } from '../core/result';
 import { canSelect, createInitialState, undoMove } from '../core/state';
 import {
@@ -54,23 +56,31 @@ export async function mountGame(
 ): Promise<ViewHandle> {
   const topo = TOPOLOGY[cfg.mode];
   const isThree = cfg.mode === 'three';
-  let state: GameState = createInitialState(cfg.mode, topo);
+  const saved = loadSavedGame(window.localStorage, cfg.mode, topo);
+  let state: GameState = saved?.state ?? createInitialState(cfg.mode, topo);
   let selected: number | null = null;
   let hints: number[] = [];
-  let aiLevel: AiLevel | null = null;
-  const aiTeam: Team = 'black'; // 人机对局时玩家执红
+  let aiLevel: AiLevel | null = saved?.aiLevel ?? null;
+  const humanTeam: Team = 'red'; // 人机对局时玩家执红；三人局黑/白都交给电脑
+  const isAiTeam = (team: Team): boolean =>
+    aiLevel !== null && (isThree ? team !== humanTeam : team === 'black');
   let busy = false;
   let disposed = false;
-  let shownEliminations = 0;
+  let shownEliminations = state.eliminations.length;
 
+  const persist = (): void => writeSavedGame(window.localStorage, state, aiLevel);
+
+  const humanLabel = isThree ? '三人同屏' : '双人同屏';
+  const aiLabel = (level: AiLevel): string =>
+    isThree ? `${AI_LEVELS[level].label}（黑+白）` : AI_LEVELS[level].label;
   const opponentControl = cfg.aiAvailable
     ? `<label class="select">
          <span>对手</span>
          <select data-role="opponent">
-           <option value="human">双人同屏</option>
-           <option value="easy">${AI_LEVELS.easy.label}</option>
-           <option value="normal">${AI_LEVELS.normal.label}</option>
-           <option value="hard">${AI_LEVELS.hard.label}</option>
+           <option value="human">${humanLabel}</option>
+           <option value="easy">${aiLabel('easy')}</option>
+           <option value="normal">${aiLabel('normal')}</option>
+           <option value="hard">${aiLabel('hard')}</option>
          </select>
        </label>`
     : '';
@@ -83,6 +93,7 @@ export async function mountGame(
       ${opponentControl}
       <div class="game__acts">
         <button class="btn btn--icon" data-act="sound" data-role="sound" type="button" title="音效开关">🔊</button>
+        <button class="btn" data-act="export" type="button">导出</button>
         <button class="btn" data-act="undo" type="button">悔棋</button>
         <button class="btn" data-act="resign" type="button">认输</button>
         <button class="btn" data-act="reset" type="button">重开</button>
@@ -129,6 +140,7 @@ export async function mountGame(
   const resultTitle = root.querySelector<HTMLElement>('[data-role="resultTitle"]')!;
   const resultDesc = root.querySelector<HTMLElement>('[data-role="resultDesc"]')!;
   const opponentEl = root.querySelector<HTMLSelectElement>('[data-role="opponent"]');
+  if (opponentEl && aiLevel) opponentEl.value = aiLevel;
 
   const toast = new Toast(stage);
   const sound = new Sound();
@@ -185,7 +197,9 @@ export async function mountGame(
     } else if (checkNode !== null) {
       noticeEl.textContent = `将军！${TEAM_LABEL[state.turn]}必须应将`;
     } else if (aiLevel) {
-      noticeEl.textContent = `你执红，对手：${AI_LEVELS[aiLevel].label}`;
+      noticeEl.textContent = isThree
+        ? `你执红，黑/白由电脑：${AI_LEVELS[aiLevel].label}`
+        : `你执红，对手：${AI_LEVELS[aiLevel].label}`;
     } else if (isThree) {
       noticeEl.textContent = '三家轮流 · 灭国者收编其车马炮与未过河兵卒';
     } else {
@@ -236,25 +250,30 @@ export async function mountGame(
 
   const maybeAi = async (): Promise<void> => {
     if (disposed || busy) return;
-    if (!aiLevel || state.status !== 'playing' || state.turn !== aiTeam) return;
+    if (!aiLevel || state.status !== 'playing' || !isAiTeam(state.turn)) return;
+    const level = aiLevel;
     busy = true;
     refresh();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    if (disposed) {
+    try {
+      // 三人局黑、白都由电脑时，连续走完所有电脑回合再交还玩家
+      let guard = 0;
+      while (!disposed && guard++ < 700 && state.status === 'playing' && isAiTeam(state.turn)) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        if (disposed) break;
+        const result = chooseMove(state, topo, level);
+        if (!result.move) break;
+        const { from, to } = result.move;
+        state = playMove(state, topo, from, to);
+        board.pendingMove = { from, to };
+        playMoveSound();
+        persist();
+        refresh();
+        announce();
+      }
+    } finally {
       busy = false;
-      return;
+      if (!disposed) refresh();
     }
-    const result = chooseMove(state, topo, aiLevel);
-    if (result.move) {
-      const from = result.move.from;
-      const to = result.move.to;
-      state = playMove(state, topo, from, to);
-      board.pendingMove = { from, to };
-      playMoveSound();
-    }
-    busy = false;
-    refresh();
-    announce();
   };
 
   const onClick = (ev: MouseEvent): void => {
@@ -274,6 +293,7 @@ export async function mountGame(
       clearSelection();
       board.pendingMove = { from, to: id };
       playMoveSound();
+      persist();
       refresh();
       announce();
       void maybeAi();
@@ -298,6 +318,7 @@ export async function mountGame(
     state = createInitialState(cfg.mode, topo);
     shownEliminations = 0;
     clearSelection();
+    persist();
     refresh();
     void maybeAi();
   };
@@ -323,20 +344,39 @@ export async function mountGame(
       soundBtn.classList.toggle('btn--off', !on);
       if (on) sound.play('move');
     },
+    export: () => {
+      const json = recordToJson(buildRecord(state));
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `srxq-${state.mode}-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.show('棋谱已导出');
+    },
     undo: () => {
       if (busy) return;
       state = undoMove(state);
-      if (aiLevel && state.history.length > 0 && state.turn === aiTeam) state = undoMove(state);
+      // 人机局：一直退到玩家（红）的回合；三人局黑/白两手都要退
+      let guard = 0;
+      while (aiLevel && guard++ < 700 && state.history.length > 0 && isAiTeam(state.turn)) {
+        state = undoMove(state);
+      }
       shownEliminations = state.eliminations.length;
       clearSelection();
+      persist();
       refresh();
     },
     reset: () => resetGame(),
     again: () => resetGame(),
     resign: () => {
       if (state.status === 'over') return;
-      state = resign(state, state.turn);
+      state = resign(state, topo, state.turn);
       clearSelection();
+      persist();
       refresh();
     },
   };
@@ -350,6 +390,8 @@ export async function mountGame(
 
   refresh();
   fit();
+  persist();
+  void maybeAi();
 
   return {
     destroy: () => {

@@ -1,4 +1,4 @@
-import { applyMove } from '../core/state';
+import { applyMove, snapshotState } from '../core/state';
 import { notateMove } from '../core/notation';
 import { settle } from '../core/result';
 import type { GameState, MoveRef, Team } from '../core/types';
@@ -55,6 +55,7 @@ export function playMove(state: GameState, topo: Topology, from: number, to: num
   const legal = legalMovesFrom(state, topo, from);
   if (!legal.includes(to)) throw new Error(`非法走法：${from} → ${to}`);
 
+  const beforeMove = snapshotState(state);
   let next = applyMove(state, from, to);
   markCrossed(next, to, topo);
 
@@ -63,11 +64,19 @@ export function playMove(state: GameState, topo: Topology, from: number, to: num
   // 记谱要用"落子前"的局面判断同列棋子，所以在 applyMove 之前算好
   last.text = notateMove(state, topo, from, to);
 
-  next = resolveEliminations(next, topo);
+  const resolved = resolveEliminations(next, topo);
+  // 只有真的发生了淘汰才挂快照，普通落子仍走轻量悔棋
+  if (resolved !== next) last.snapshot = beforeMove;
+  next = resolved;
   return settle(next, topo);
 }
 
-export function resign(state: GameState, team: Team): GameState {
+export function resign(state: GameState, topo: Topology, team: Team): GameState {
+  // 三人局：认输 = 该方出局、残子原地清除，其余两家继续（仅在剩两家时才终局）
+  if (state.mode === 'three' && state.status === 'playing') {
+    const next = settle(eliminatePlayer(state, topo, team, null), topo);
+    return next.status === 'over' ? { ...next, endReason: 'resign' } : next;
+  }
   const winner = state.order.find((t) => t !== team) ?? null;
   return { ...state, status: 'over', winner, endReason: 'resign' };
 }
