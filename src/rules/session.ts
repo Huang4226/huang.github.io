@@ -24,8 +24,10 @@ function markCrossed(state: GameState, to: number, topo: Topology): void {
 }
 
 /**
- * 三人局：把"当前方无子可动"的玩家逐个淘汰出去。
- * 被将军 = 将死（收编权归将军方）；未被将军 = 困毙（残子原地清除）。
+ * 三人局：把"当前方无子可动"或被吃将的玩家逐个淘汰出去。
+ * 将还在但无子可动：被将军=将死（收编权归将军方），未将军=困毙（残子清除）；
+ * 将已被吃：立即淘汰（T-1），即使还有别的子。
+ * 只剩两家时被淘汰的一方不再收编/清子，直接终局供观战。
  */
 export function resolveEliminations(state: GameState, topo: Topology): GameState {
   if (state.mode !== 'three') return state;
@@ -33,10 +35,28 @@ export function resolveEliminations(state: GameState, topo: Topology): GameState
   for (let guard = 0; guard < 4; guard++) {
     if (cur.status !== 'playing' || cur.order.length <= 1) break;
     const team = cur.turn;
-    if (allLegalMoves(cur, topo, team).length > 0) break;
     const general = generalNode(cur.cells, team);
     const inChk = general !== null && isInCheck(cur, topo, team);
-    const killer = inChk && general !== null ? findChecker(cur, topo, team, general) : null;
+
+    // 将还在、且仍有合法招 → 没有被淘汰
+    if (general !== null && allLegalMoves(cur, topo, team).length > 0) break;
+
+    // 吃将方：将已被吃时看最后一手；将死时找正在将军的一方
+    const lastMove = cur.history[cur.history.length - 1];
+    const killer =
+      general === null
+        ? lastMove?.captured?.kind === 'general' && lastMove.captured.team === team
+          ? lastMove.piece.team
+          : null
+        : inChk
+          ? findChecker(cur, topo, team, general)
+          : null;
+
+    // 最后一方出局：不执行收编/清子，棋盘保持原样，留作观战
+    if (cur.order.length <= 2) {
+      const winner = cur.order.find((t) => t !== team) ?? null;
+      return { ...cur, status: 'over', winner, endReason: 'eliminated' };
+    }
     cur = eliminatePlayer(cur, topo, team, killer);
   }
   return cur;
@@ -74,6 +94,11 @@ export function playMove(state: GameState, topo: Topology, from: number, to: num
 export function resign(state: GameState, topo: Topology, team: Team): GameState {
   // 三人局：认输 = 该方出局、残子原地清除，其余两家继续（仅在剩两家时才终局）
   if (state.mode === 'three' && state.status === 'playing') {
+    // 最后一方认输：不再清子，棋盘保持原样供观战
+    if (state.order.length <= 2) {
+      const winner = state.order.find((t) => t !== team) ?? null;
+      return { ...state, status: 'over', winner, endReason: 'resign' };
+    }
     const next = settle(eliminatePlayer(state, topo, team, null), topo);
     return next.status === 'over' ? { ...next, endReason: 'resign' } : next;
   }

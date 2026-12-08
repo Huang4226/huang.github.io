@@ -8,10 +8,12 @@
 
 ## 最近更新（2026-12-08）
 
-- **三人 AI 体验修正**：电脑每走一手间隔约 1 s，并在中央 toast 显示该手记谱，黑/白两手不再一闪而过；易档搜索深度 1→2（三档 2/3/4 层），避免一着把将送给下家。
+- **终局观战**：吃掉最后一家的将后不再收编/清子，棋盘保持原样；结果弹窗新增「查看棋盘」，HUD「结果」可随时恢复。
+- **界面修正**：去掉常驻的"最近一手"高亮（动画轨迹已足够）；修复对手下拉选项白底白字，深色下拉配色正常。
+- **三人 AI 体验**：电脑每走一手间隔约 1 s，并在中央 toast 显示该手记谱；易档搜索深度 1→2（三档 2/3/4 层），避免一着把将送给下家。
 - **三人 AI 上线**：paranoid 搜索（把另外两家视为联盟），三人局可选「黑+白由电脑、玩家执红」，三档难度。
 - **补齐 P1 缺口**：刷新恢复对局（M2-06）、棋谱 JSON 导出与回放（F-05 / M2-04）、三人局认输（S-12）、悔棋跨收编（S-13）、T-03/T-07 直接断言。
-- 自动化 **11 个文件 / 153 条**全绿，无头 Edge e2e **24/24**；设计文档 v2.5 / 验收标准 v1.6。
+- 自动化 **11 个文件 / 155 条**全绿，无头 Edge e2e **26/26**；设计文档 v2.6 / 验收标准 v1.7。
 
 ---
 
@@ -33,7 +35,7 @@ pnpm ai:bench       # AI 对随机走子的胜率基准
 ```bash
 pnpm build
 npx serve dist -l 5188       # 或任意静态服务器
-pnpm e2e                     # 24 项交互断言 + 截图到 debug/
+pnpm e2e                     # 26 项交互断言 + 截图到 debug/
 ```
 
 > 本项目在 `pnpm-workspace.yaml` 里设置了 `nodeLinker: hoisted`。原因是本机 pnpm 默认创建的
@@ -84,7 +86,7 @@ pnpm e2e                     # 24 项交互断言 + 截图到 debug/
 
 | 验收条目 | 结果 | 证据 |
 |---|---|---|
-| M0-01 `pnpm build` 成功 | ✅ | `dist/` 合计 **1.04 MB**（其中 `三人地图.png` 597 kB）；JS 47 kB（gzip 18 kB）、CSS 8.4 kB |
+| M0-01 `pnpm build` 成功 | ✅ | `dist/` 合计 **1.04 MB**（其中 `三人地图.png` 597 kB）；JS 48 kB（gzip 18 kB）、CSS 8.6 kB |
 | M0-03/04/05 首页两入口 + hash 路由 | ✅ | `debug/e2e-home.png` |
 | M1-01 拓扑节点 90 / 射线共线等距 / 行列点数 | ✅ | `tests/topology/classic.test.ts`（17 条） |
 | M1-02 棋盘与底图对齐（误差 ≤ 2 px） | ✅ | `debug/overlay.png` |
@@ -106,7 +108,7 @@ pnpm e2e                     # 24 项交互断言 + 截图到 debug/
 | X-09…X-12 河道不断线（车炮直接过河、渡口马斜日） | ✅ | `tests/rules/three.test.ts`（4 条）+ `debug/viz.png` |
 | X-13…X-15 马的路线（一落点一条腿、顶点可落脚、无自环；跳法对称） | ✅ | `tests/rules/three.test.ts`（3 条）+ `tests/topology/three.test.ts`「马的跳法必须对称」+ `debug/viz-horse.png` |
 | 兵的河道/深入/掉头规则（三人局） | ✅ | X-16…X-24：河道边可横走/续过桥/深入；深入后不可回退；所在翼将死后才能掉头转战第三翼 |
-| S-01…S-09 / S-12 / S-13 / S-17…S-19 收编 / 淘汰 / 计分 / 认输 / 悔棋 | ✅ | `tests/rules/convert.test.ts`（16 条） |
+| S-01…S-09 / S-12 / S-13 / S-17…S-20 收编 / 淘汰 / 计分 / 认输 / 悔棋 | ✅ | `tests/rules/convert.test.ts`（18 条） |
 | 渡口顶点马被中线牵制时会说明原因 | ✅ | 选中却无落点时 toast「这子暂时走不动（被牵制或有子挡着）」；中线有子挡着时恢复 12 个落点（实测） |
 | 三人局真实点击落子 | ✅ | `debug/e2e-three-selected.png`、`debug/e2e-three-moved.png` |
 | 人机对局电脑自动应招 | ✅ | `debug/e2e-ai.png`（手数 1 → 2） |
@@ -114,11 +116,12 @@ pnpm e2e                     # 24 项交互断言 + 截图到 debug/
 | M2-06 刷新恢复对局 | ✅ | `tests/core/persist.test.ts`（5 条）+ e2e「刷新后恢复对局」 |
 | F-05 / M2-04 棋谱导出与回放 | ✅ | `tests/core/record.test.ts`（6 条：导出→解析→回放同局面、含收编回放）+ e2e「导出棋谱有提示」 |
 | 中央 toast（3 秒自动消失） | ✅ | `src/ui/toast.ts` + `docs/设计文档.md` 10.4 |
+| 终局查看棋盘 / 恢复结果 | ✅ | 结果弹窗「查看棋盘」+ HUD「结果」；e2e 2 条 |
 | 中文记谱（炮八平五 / 卒5进1 / 前炮进二） | ✅ | `tests/core/notation.test.ts`（11 条）+ e2e 断言"马八进七" |
 | 落子动画（180ms easeOutCubic） | ✅ | `BoardView.beginAnim`；e2e 截图逐帧可复现 |
 | 音效（WebAudio 合成，无音频文件） | ✅ | `src/ui/sound.ts`：走子/吃子/将军/终局四种，可开关并记忆 |
-| 单文件构建（双击即玩） | ✅ | `pnpm build:single` → `dist-single/index.html` **1.44 MB**（1,404 KiB，23 张图全内联）；已用 `file://` 无头浏览器验证（`debug/single-file-classic.png`） |
-| 自动化总量 | ✅ | 11 个测试文件 **153 条**全绿 + e2e **24/24**（2026-12-08 复跑） |
+| 单文件构建（双击即玩） | ✅ | `pnpm build:single` → `dist-single/index.html` **1.44 MB**（1,405 KiB，23 张图全内联）；已用 `file://` 无头浏览器验证（`debug/single-file-classic.png`） |
+| 自动化总量 | ✅ | 11 个测试文件 **155 条**全绿 + e2e **26/26**（2026-12-08 复跑） |
 
 ---
 

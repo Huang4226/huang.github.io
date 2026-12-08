@@ -247,13 +247,14 @@ describe('S-12 三人局认输', () => {
     expect(next.eliminations[0]!.killer).toBeNull();
   });
 
-  it('只剩两家时认输直接终局', () => {
+  it('只剩两家时认输直接终局，且不清空败方棋子', () => {
     const before = { ...board(), order: ['red', 'black'] as Team[] };
     const next = resign(before, topo, 'black');
     expect(next.status).toBe('over');
     expect(next.winner).toBe('red');
     expect(next.endReason).toBe('resign');
-    expect(count(next, 'black')).toBe(0);
+    expect(count(next, 'black')).toBe(count(before, 'black'));
+    expect(next.eliminations).toHaveLength(0);
   });
 
   it('经典局认输仍判对方胜', () => {
@@ -262,6 +263,50 @@ describe('S-12 三人局认输', () => {
     expect(next.status).toBe('over');
     expect(next.winner).toBe('black');
     expect(next.endReason).toBe('resign');
+  });
+});
+
+describe('T-1 吃将即淘汰 / 最后灭国不收编', () => {
+  const redGeneral = threeWingAt(0, 4, 0);
+  const redChariot = threeWingAt(1, 4, 1);
+  const blackGeneral = threeWingAt(1, 4, 0);
+  const blackChariot = threeWingAt(1, 0, 0);
+
+  it('吃将后即使还有别的子也立即出局，残子按规则收编', () => {
+    const start = makeBoard(
+      [
+        [redGeneral, 'red', 'general'],
+        [redChariot, 'red', 'chariot'],
+        [blackGeneral, 'black', 'general'],
+        [blackChariot, 'black', 'chariot'],
+        [threeWingAt(2, 3, 0), 'white', 'general'],
+      ],
+      'red',
+    );
+    const after = playMove(start, topo, redChariot, blackGeneral);
+    expect(after.order).toEqual(['red', 'white']);
+    expect(count(after, 'black')).toBe(0);
+    expect(after.cells[blackChariot]?.team).toBe('red');
+  });
+
+  it('最后灭国保留败方棋子，直接终局供观战', () => {
+    const start = {
+      ...makeBoard(
+        [
+          [redGeneral, 'red', 'general'],
+          [redChariot, 'red', 'chariot'],
+          [blackGeneral, 'black', 'general'],
+          [blackChariot, 'black', 'chariot'],
+        ],
+        'red',
+      ),
+      order: ['red', 'black'] as Team[],
+    };
+    const after = playMove(start, topo, redChariot, blackGeneral);
+    expect(after.status).toBe('over');
+    expect(after.winner).toBe('red');
+    expect(after.cells[blackChariot]).not.toBeNull();
+    expect(after.eliminations).toHaveLength(0);
   });
 });
 

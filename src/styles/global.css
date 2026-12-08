@@ -233,6 +233,17 @@ button {
   padding: 6px 10px;
   cursor: pointer;
   outline: none;
+  color-scheme: dark;
+}
+
+.select select option {
+  background-color: #241a10;
+  color: #f4e8d0;
+}
+
+.select select option:checked {
+  background-color: #d8a144;
+  color: #1b1410;
 }
 
 .select select:hover {

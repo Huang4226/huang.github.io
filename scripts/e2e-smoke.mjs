@@ -244,6 +244,22 @@ try {
   check('认输判对方胜', resultTitle.includes('黑方'), resultTitle);
   await cdp.screenshot('e2e-result.png');
 
+  await cdp.eval(`document.querySelector('[data-act="view"]').click()`);
+  await sleep(150);
+  const overlayAfterView = await cdp.eval(
+    `document.querySelector('[data-role="overlay"]').hasAttribute('hidden')`,
+  );
+  const resultBtnVisible = await cdp.eval(
+    `!document.querySelector('[data-role="resultBtn"]').hasAttribute('hidden')`,
+  );
+  check('终局可收起遮罩查看棋盘', overlayAfterView === true && resultBtnVisible === true, `hidden=${overlayAfterView}, resultBtn=${resultBtnVisible}`);
+  await cdp.eval(`document.querySelector('[data-act="result"]').click()`);
+  await sleep(150);
+  const overlayBack = await cdp.eval(
+    `document.querySelector('[data-role="overlay"]').hasAttribute('hidden')`,
+  );
+  check('可从棋盘恢复结果弹窗', overlayBack === false, `hidden=${overlayBack}`);
+
   // 7) 人机对局：切到电脑·易，玩家走一步后电脑应招
   await cdp.eval(`(() => {
     const s = document.querySelector('[data-role="opponent"]');
