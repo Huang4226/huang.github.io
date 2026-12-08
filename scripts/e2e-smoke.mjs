@@ -345,9 +345,14 @@ try {
   await click3(node3(0, 4, 3));
   await click3(node3(0, 4, 4));
   const aiThree = await waitFor(
-    async () =>
-      (await cdp.eval(`document.querySelector('[data-role="ply"]').textContent`)).trim() === '3',
-    { timeout: 20000, interval: 250, label: '三人电脑应招' },
+    async () => {
+      const ply = (
+        await cdp.eval(`document.querySelector('[data-role="ply"]').textContent`)
+      ).trim();
+      const turn = await cdp.eval(`document.querySelector('[data-role="turn"]').textContent`);
+      return ply === '3' && turn.includes('红方');
+    },
+    { timeout: 25000, interval: 250, label: '三人电脑应招' },
   );
   const plyThreeAi = await cdp.eval(`document.querySelector('[data-role="ply"]').textContent`);
   check('三人局黑/白电脑连续应招（手数 3）', !!aiThree, plyThreeAi);

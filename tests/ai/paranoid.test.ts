@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { positionKey } from '../../src/core/hash';
 import { createInitialState } from '../../src/core/state';
 import type { GameState, Piece, PieceKind, Team } from '../../src/core/types';
-import { chooseMove } from '../../src/ai';
+import { chooseMove, THREE_LEVELS } from '../../src/ai';
 import { legalMovesFrom } from '../../src/rules/check';
 import { playMove } from '../../src/rules/session';
 import { threeTopology, threeWingAt } from '../../src/topology/three';
@@ -37,6 +37,10 @@ const isLegal = (state: GameState, from: number, to: number): boolean =>
   legalMovesFrom(state, topo, from).includes(to);
 
 describe('三人 AI · paranoid', () => {
+  it('易档至少看一层应手（不会把将白送）', () => {
+    expect(THREE_LEVELS.easy.maxDepth).toBeGreaterThanOrEqual(2);
+  });
+
   it('易/中两档都能给出合法招', () => {
     const state = createInitialState('three', topo);
     for (const level of ['easy', 'normal'] as const) {

@@ -252,13 +252,16 @@ export async function mountGame(
     if (disposed || busy) return;
     if (!aiLevel || state.status !== 'playing' || !isAiTeam(state.turn)) return;
     const level = aiLevel;
+    // 三人局两家电脑连续走子，留出看棋时间；经典局保持轻快
+    const aiPause = isThree ? 1000 : 350;
     busy = true;
     refresh();
     try {
       // 三人局黑、白都由电脑时，连续走完所有电脑回合再交还玩家
       let guard = 0;
+      let moved = false;
       while (!disposed && guard++ < 700 && state.status === 'playing' && isAiTeam(state.turn)) {
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await new Promise((resolve) => setTimeout(resolve, moved ? aiPause : 80));
         if (disposed) break;
         const result = chooseMove(state, topo, level);
         if (!result.move) break;
@@ -268,8 +271,22 @@ export async function mountGame(
         playMoveSound();
         persist();
         refresh();
-        announce();
+        moved = true;
+
+        const last = state.history[state.history.length - 1];
+        const label = last?.text;
+        const eliminated = state.eliminations.length > shownEliminations;
+        if (eliminated || !last || !label) {
+          announce();
+        } else {
+          const check = state.status === 'playing' && isInCheck(state, topo);
+          const text = isThree
+            ? `${label}${check ? '｜将军！' : ''}`
+            : `${TEAM_LABEL[last.piece.team]}：${label}${check ? '｜将军！' : ''}`;
+          toast.show(text, 1800);
+        }
       }
+      if (moved) await new Promise((resolve) => setTimeout(resolve, isThree ? 800 : 200));
     } finally {
       busy = false;
       if (!disposed) refresh();

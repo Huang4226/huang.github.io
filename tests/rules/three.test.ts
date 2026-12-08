@@ -157,6 +157,33 @@ describe('三人规则 · 过河（新地图）', () => {
   });
 });
 
+describe('三人规则 · 被将军时只能应将', () => {
+  it('被白炮隔着桥将军时，非应将的马步被过滤，帅仍可逃', () => {
+    const g1 = threeWingAt(1, 4, 0);
+    const cannon = threeWingAt(2, 4, 2);
+    const screen = threeWingAt(1, 4, 1);
+    const horse = threeWingAt(1, 0, 0);
+    const state = makeBoard(
+      [
+        [threeWingAt(0, 4, 0), 'red', 'general'],
+        [g1, 'black', 'general'],
+        [cannon, 'white', 'cannon'],
+        [screen, 'red', 'pawn'],
+        [horse, 'black', 'horse'],
+        [threeWingAt(2, 3, 0), 'white', 'general'],
+      ],
+      'black',
+    );
+    expect(inCheck(state.cells, topo, 'black', ['red', 'white'])).toBe(true);
+    // 跳马既不能吃掉炮，也不能垫在炮与将之间 → 全部非法
+    expect(legalMovesFrom(state, topo, horse)).toEqual([]);
+    // 帅可以平移或吃掉炮架
+    const kingMoves = legalMovesFrom(state, topo, g1);
+    expect(kingMoves.length).toBeGreaterThan(0);
+    expect(kingMoves).toContain(threeWingAt(1, 5, 0));
+  });
+});
+
 describe('三人规则 · 隔河照面（方案 B：只改攻击判定，不改走法）', () => {
   const g0 = threeWingAt(0, 4, 0);
   const g1 = threeWingAt(1, 4, 0);
