@@ -66,7 +66,6 @@ export async function mountGame(
     aiLevel !== null && (isThree ? team !== humanTeam : team === 'black');
   let busy = false;
   let disposed = false;
-  let shownEliminations = state.eliminations.length;
   let resultDismissed = false;
 
   const persist = (): void => writeSavedGame(window.localStorage, state, aiLevel);
@@ -232,19 +231,6 @@ export async function mountGame(
     hints = [];
   };
 
-  const announce = (): void => {
-    if (state.eliminations.length > shownEliminations) {
-      const e = state.eliminations[state.eliminations.length - 1]!;
-      const detail = e.killer
-        ? `收编 ${e.converted.length} 子、移除 ${e.removed.length} 子`
-        : `残子清除 ${e.removed.length} 枚`;
-      toast.show(`${TEAM_LABEL[e.victim]}出局 · ${detail}`);
-      shownEliminations = state.eliminations.length;
-      return;
-    }
-    if (state.status === 'playing' && isInCheck(state, topo)) toast.show('将军！');
-  };
-
   const playMoveSound = (): void => {
     const last = state.history[state.history.length - 1];
     if (state.status === 'over') sound.play('win');
@@ -277,19 +263,6 @@ export async function mountGame(
         persist();
         refresh();
         moved = true;
-
-        const last = state.history[state.history.length - 1];
-        const label = last?.text;
-        const eliminated = state.eliminations.length > shownEliminations;
-        if (eliminated || !last || !label) {
-          announce();
-        } else {
-          const check = state.status === 'playing' && isInCheck(state, topo);
-          const text = isThree
-            ? `${label}${check ? '｜将军！' : ''}`
-            : `${TEAM_LABEL[last.piece.team]}：${label}${check ? '｜将军！' : ''}`;
-          toast.show(text);
-        }
       }
       if (moved) await new Promise((resolve) => setTimeout(resolve, isThree ? 800 : 200));
     } finally {
@@ -317,7 +290,6 @@ export async function mountGame(
       playMoveSound();
       persist();
       refresh();
-      announce();
       void maybeAi();
       return;
     }
@@ -338,7 +310,6 @@ export async function mountGame(
 
   const resetGame = (): void => {
     state = createInitialState(cfg.mode, topo);
-    shownEliminations = 0;
     clearSelection();
     persist();
     refresh();
@@ -396,7 +367,6 @@ export async function mountGame(
       while (aiLevel && guard++ < 700 && state.history.length > 0 && isAiTeam(state.turn)) {
         state = undoMove(state);
       }
-      shownEliminations = state.eliminations.length;
       clearSelection();
       persist();
       refresh();
