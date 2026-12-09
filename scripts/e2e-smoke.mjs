@@ -231,8 +231,27 @@ try {
   const ply4 = await plyText();
   check('不能吃自己的子（手数不变）', ply4.trim() === '0', ply4);
 
-  // 6) 认输 → 终局弹窗
+  // 6) 认输 → 二次确认 → 终局弹窗
   await cdp.eval(`document.querySelector('[data-act="resign"]').click()`);
+  await sleep(150);
+  const confirmOpen = await cdp.eval(
+    `!document.querySelector('[data-role="resignConfirm"]').hasAttribute('hidden')`,
+  );
+  check('认输前先弹确认', confirmOpen === true, String(confirmOpen));
+
+  await cdp.eval(`document.querySelector('[data-act="cancelResign"]').click()`);
+  await sleep(150);
+  const confirmClosed = await cdp.eval(
+    `document.querySelector('[data-role="resignConfirm"]').hasAttribute('hidden')`,
+  );
+  const overlayAfterCancel = await cdp.eval(
+    `document.querySelector('[data-role="overlay"]').hasAttribute('hidden')`,
+  );
+  check('取消认输不结束对局', confirmClosed === true && overlayAfterCancel === true, `confirm=${confirmClosed}, overlay=${overlayAfterCancel}`);
+
+  await cdp.eval(`document.querySelector('[data-act="resign"]').click()`);
+  await sleep(120);
+  await cdp.eval(`document.querySelector('[data-act="confirmResign"]').click()`);
   await sleep(260);
   const overlayHidden = await cdp.eval(
     `document.querySelector('[data-role="overlay"]').hasAttribute('hidden')`,

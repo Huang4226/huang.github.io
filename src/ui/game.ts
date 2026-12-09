@@ -115,6 +115,17 @@ export async function mountGame(
           </div>
         </div>
       </div>
+      <div class="overlay" data-role="resignConfirm" hidden>
+        <div class="overlay__card">
+          <p class="overlay__kick">确认操作</p>
+          <h2 class="overlay__title">确定认输吗？</h2>
+          <p class="overlay__desc">认输后本局立即结束，无法撤销。</p>
+          <div class="overlay__acts">
+            <button class="btn btn--primary" data-act="confirmResign" type="button">确认认输</button>
+            <button class="btn btn--ghost" data-act="cancelResign" type="button">取消</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="game__side">
@@ -142,6 +153,7 @@ export async function mountGame(
   const resultTitle = root.querySelector<HTMLElement>('[data-role="resultTitle"]')!;
   const resultDesc = root.querySelector<HTMLElement>('[data-role="resultDesc"]')!;
   const resultBtn = root.querySelector<HTMLButtonElement>('[data-role="resultBtn"]')!;
+  const resignConfirm = root.querySelector<HTMLElement>('[data-role="resignConfirm"]')!;
   const opponentEl = root.querySelector<HTMLSelectElement>('[data-role="opponent"]');
   if (opponentEl && aiLevel) opponentEl.value = aiLevel;
 
@@ -310,6 +322,7 @@ export async function mountGame(
 
   const resetGame = (): void => {
     state = createInitialState(cfg.mode, topo);
+    resignConfirm.hidden = true;
     clearSelection();
     persist();
     refresh();
@@ -374,11 +387,19 @@ export async function mountGame(
     reset: () => resetGame(),
     again: () => resetGame(),
     resign: () => {
+      if (state.status === 'over' || busy) return;
+      resignConfirm.hidden = false;
+    },
+    confirmResign: () => {
+      resignConfirm.hidden = true;
       if (state.status === 'over') return;
       state = resign(state, topo, state.turn);
       clearSelection();
       persist();
       refresh();
+    },
+    cancelResign: () => {
+      resignConfirm.hidden = true;
     },
   };
 
